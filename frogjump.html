@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Frog Jump Championship</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Comic+Neue:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Comic Neue', cursive;
+            touch-action: manipulation;
+            /* Prevent zoom on double tap */
+        }
+
+        .frog {
+            transition: all 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .jump-animation {
+            animation: jump-arc 0.5s ease-in-out;
+        }
+
+        @keyframes jump-arc {
+            0% {
+                transform: translateY(0) translateX(0);
+            }
+
+            50% {
+                transform: translateY(-40px) translateX(var(--half-step));
+            }
+
+            100% {
+                transform: translateY(0) translateX(var(--full-step));
+            }
+        }
+
+        .confetti {
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            background-color: #f00;
+            animation: fall linear forwards;
+        }
+
+        @keyframes fall {
+            to {
+                transform: translateY(100vh) rotate(720deg);
+            }
+        }
+
+        /* Pencil texture */
+        .pencil-body {
+            background: repeating-linear-gradient(45deg,
+                    #FCD34D,
+                    #FCD34D 10px,
+                    #F59E0B 10px,
+                    #F59E0B 12px);
+        }
+    </style>
+</head>
+
+<body
+    class="bg-blue-50 min-h-screen flex flex-col items-center justify-center overflow-x-hidden selection:bg-green-200">
+
+    <!-- Header -->
+    <header class="w-full bg-green-500 p-4 shadow-lg text-center relative z-10">
+        <h1 class="text-3xl md:text-4xl font-bold text-white drop-shadow-md">🐸 Frog Jump Championship</h1>
+        <p class="text-green-100 text-lg mt-1">Help Freddy measure the pencil!</p>
+    </header>
+
+    <!-- Main Game Area -->
+    <main class="flex-grow flex flex-col items-center justify-center w-full max-w-4xl p-4 relative">
+
+        <!-- Instruction Bubble -->
+        <div id="instruction-bubble"
+            class="bg-white border-4 border-yellow-400 rounded-2xl p-4 mb-8 shadow-xl max-w-md text-center relative transition-all duration-300 transform hover:scale-105">
+            <div
+                class="absolute -bottom-3 left-1/2 transform -translate-x-1/2 w-6 h-6 bg-white border-b-4 border-r-4 border-yellow-400 rotate-45">
+            </div>
+            <p id="instruction-text" class="text-xl text-gray-700 font-bold">
+                "Hi! I'm Freddy. I can't read numbers, I only know how to HOP! Help me jump from the Eraser (6) to the
+                Tip (11)."
+            </p>
+        </div>
+
+        <!-- Game Container -->
+        <div
+            class="relative w-full h-80 bg-white rounded-3xl shadow-2xl border-4 border-gray-200 overflow-hidden select-none">
+
+            <!-- Sky/Background decorations -->
+            <div class="absolute top-4 left-10 text-4xl opacity-50">☁️</div>
+            <div class="absolute top-10 right-20 text-4xl opacity-50">☁️</div>
+            <div class="absolute top-20 left-1/2 text-2xl opacity-30">✨</div>
+
+            <!-- The Pencil (Target Object) -->
+            <div class="absolute top-24 left-0 w-full h-16 flex items-center pointer-events-none">
+                <!-- We will position the pencil dynamically via JS to match the ruler scale -->
+                <div id="pencil" class="absolute h-12 flex shadow-md rounded-sm transition-all duration-500"
+                    style="left: 0; width: 0;">
+                    <div class="w-4 h-full bg-pink-400 rounded-l-md border-r border-gray-300"></div> <!-- Eraser -->
+                    <div class="w-2 h-full bg-gray-300 border-r border-gray-300"></div> <!-- Metal band -->
+                    <div class="flex-grow pencil-body h-full"></div> <!-- Body -->
+                    <div
+                        class="w-0 h-0 border-l-[20px] border-l-[#FCD34D] border-t-[24px] border-t-transparent border-b-[24px] border-b-transparent relative">
+                        <!-- Tip Cone -->
+                        <div
+                            class="absolute -left-[20px] -top-[3px] w-0 h-0 border-l-[6px] border-l-black border-t-[3px] border-t-transparent border-b-[3px] border-b-transparent">
+                        </div> <!-- Lead -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Ruler & Arcs Layer -->
+            <div class="absolute bottom-0 w-full h-32 flex items-end">
+                <!-- SVG Container for Arcs and Ruler Lines -->
+                <svg id="game-svg" class="w-full h-full" viewBox="0 0 800 150" preserveAspectRatio="none">
+                    <!-- Ruler Base Line -->
+                    <line x1="20" y1="130" x2="780" y2="130" stroke="#333" stroke-width="4" stroke-linecap="round" />
+                </svg>
+            </div>
+
+            <!-- Numbers Container -->
+            <div id="numbers-container"
+                class="absolute bottom-2 w-full flex justify-between px-[20px] text-xl font-bold text-gray-600 pointer-events-none">
+                <!-- Numbers injected by JS -->
+            </div>
+
+            <!-- Freddy The Frog -->
+            <div id="freddy"
+                class="frog absolute bottom-[50px] w-16 h-16 flex flex-col items-center justify-center z-20 text-5xl filter drop-shadow-lg cursor-pointer transform -translate-x-1/2"
+                style="left: 0px;">
+                🐸
+                <div id="speech-bubble"
+                    class="absolute -top-10 bg-white border-2 border-black rounded-lg px-2 py-1 text-sm font-bold hidden whitespace-nowrap">
+                    Ribbit!</div>
+            </div>
+
+        </div>
+
+        <!-- Controls -->
+        <div class="mt-8 flex gap-4">
+            <button id="btn-reset" onclick="resetGame()"
+                class="hidden bg-gray-500 hover:bg-gray-600 text-white font-bold py-3 px-6 rounded-full shadow-lg transform active:scale-95 transition-all">
+                ↺ Try Again
+            </button>
+            <button id="btn-jump" onclick="jump()"
+                class="bg-green-500 hover:bg-green-600 text-white text-2xl font-bold py-4 px-12 rounded-full shadow-[0_4px_0_rgb(21,128,61)] active:shadow-none active:translate-y-1 transition-all animate-bounce">
+                JUMP! ⤴️
+            </button>
+        </div>
+
+        <!-- Stats -->
+        <div class="mt-6 flex gap-8 text-2xl font-bold text-gray-700">
+            <div class="bg-white px-6 py-2 rounded-xl shadow-md border-b-4 border-blue-200">
+                Start: <span class="text-blue-600">6</span>
+            </div>
+            <div class="bg-white px-6 py-2 rounded-xl shadow-md border-b-4 border-purple-200">
+                Jumps: <span id="jump-counter" class="text-purple-600 text-3xl">0</span>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Modal for Aha Moment -->
+    <div id="aha-modal" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl p-8 max-w-lg w-full shadow-2xl transform scale-0 transition-transform duration-300"
+            id="modal-content">
+            <h2 class="text-3xl font-bold text-green-600 mb-4 text-center">🎉 Amazing Job! 🎉</h2>
+
+            <div class="bg-blue-50 p-4 rounded-xl mb-6">
+                <p class="text-lg text-gray-700 mb-2">We started at the number <strong>6</strong>.</p>
+                <p class="text-lg text-gray-700 mb-2">We ended at the number <strong>11</strong>.</p>
+                <p class="text-lg text-gray-700">Usually people say <span
+                        class="font-mono bg-white px-1 rounded border">11 - 6 = 5</span>.</p>
+            </div>
+
+            <p class="text-xl text-center font-bold text-purple-600 mb-6">
+                Why is the answer 5?
+            </p>
+
+            <div class="flex justify-center gap-4 mb-6">
+                <div class="text-center p-2">
+                    <div class="text-3xl">📏</div>
+                    <div class="text-sm font-bold text-gray-500">Is it the lines?</div>
+                    <div class="text-red-500 font-bold text-xl">NO</div>
+                </div>
+                <div class="text-center p-2 border-2 border-green-500 rounded-xl bg-green-50">
+                    <div class="text-3xl">🦘</div>
+                    <div class="text-sm font-bold text-gray-500">It's the JUMPS!</div>
+                    <div class="text-green-600 font-bold text-xl">YES! (5)</div>
+                </div>
+            </div>
+
+            <p class="text-center text-gray-600 italic mb-6">
+                "We don't count where we start. We count how many steps we move!"
+            </p>
+
+            <div class="flex justify-center">
+                <button onclick="closeModal()"
+                    class="bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-8 rounded-full shadow-lg transform hover:scale-105 transition-all">
+                    I get it!
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Game Config
+        const startNumber = 0;
+        const endNumber = 13; // Ruler goes a bit past 11
+        const pencilStart = 6;
+        const pencilEnd = 11;
+
+        let currentFrogPos = pencilStart;
+        let jumps = 0;
+        let isAnimating = false;
+
+        // DOM Elements
+        const svg = document.getElementById('game-svg');
+        const numContainer = document.getElementById('numbers-container');
+        const freddy = document.getElementById('freddy');
+        const pencil = document.getElementById('pencil');
+        const jumpBtn = document.getElementById('btn-jump');
+        const jumpCounter = document.getElementById('jump-counter');
+        const instructionText = document.getElementById('instruction-text');
+        const resetBtn = document.getElementById('btn-reset');
+        const ahaModal = document.getElementById('aha-modal');
+        const modalContent = document.getElementById('modal-content');
+        const speechBubble = document.getElementById('speech-bubble');
+
+        // Dimensions
+        let svgWidth = 800;
+        const paddingX = 40; // Left/Right padding inside SVG
+        const availableWidth = svgWidth - (paddingX * 2);
+        const stepSize = availableWidth / (endNumber - startNumber);
+
+        function init() {
+            renderRuler();
+            positionPencil();
+            placeFrog(pencilStart);
+            updateUIState();
+
+            // Handle window resize
+            window.addEventListener('resize', () => {
+                // Simple re-render logic for responsive absolute positioning
+                renderRuler();
+                positionPencil();
+                placeFrog(currentFrogPos);
+                // Redraw existing arcs
+                clearArcs();
+                for (let i = 0; i < jumps; i++) {
+                    drawArc(pencilStart + i, pencilStart + i + 1, false);
+                }
+            });
+        }
+
+        function getXForNumber(num) {
+            // Get SVG bounding box to map coordinates to screen pixels if needed
+            // But we primarily work within SVG coordinate space (0-800)
+            return paddingX + (num * stepSize);
+        }
+
+        function getScreenXForNumber(num) {
+            // Convert SVG coordinate to screen percentage for absolute positioning of divs (Frog, Pencil)
+            // The container is relative, so we can use percentages or pixels relative to container width
+            // Actually, simpler approach: Calculate % position based on num
+            const percentage = ((paddingX + (num * stepSize)) / svgWidth) * 100;
+            return percentage;
+        }
+
+        function renderRuler() {
+            // Clear existing ticks inside SVG
+            // Keep the baseline (first child)
+            while (svg.children.length > 1) {
+                svg.removeChild(svg.lastChild);
+            }
+            numContainer.innerHTML = '';
+
+            for (let i = startNumber; i <= endNumber; i++) {
+                const x = getXForNumber(i);
+
+                // Draw Tick
+                const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+                line.setAttribute("x1", x);
+                line.setAttribute("y1", 100);
+                line.setAttribute("x2", x);
+                line.setAttribute("y2", 130);
+                line.setAttribute("stroke", "#9CA3AF");
+                line.setAttribute("stroke-width", "3");
+                line.setAttribute("stroke-linecap", "round");
+                svg.appendChild(line);
+
+                // Draw Number
+                const numSpan = document.createElement('div');
+                numSpan.textContent = i;
+                numSpan.style.position = 'absolute';
+                numSpan.style.left = `${getScreenXForNumber(i)}%`;
+                numSpan.style.transform = 'translateX(-50%)';
+
+                // Highlight start and end numbers
+                if (i === pencilStart || i === pencilEnd) {
+                    numSpan.classList.add('text-blue-600', 'scale-125');
+                }
+
+                numContainer.appendChild(numSpan);
+            }
+        }
+
+        function positionPencil() {
+            const startX = getScreenXForNumber(pencilStart);
+            const endX = getScreenXForNumber(pencilEnd);
+            const width = endX - startX;
+
+            pencil.style.left = `${startX}%`;
+            pencil.style.width = `${width}%`;
+        }
+
+        function placeFrog(num) {
+            const x = getScreenXForNumber(num);
+            freddy.style.left = `${x}%`;
+        }
+
+        function jump() {
+            if (isAnimating || currentFrogPos >= pencilEnd) return;
+            isAnimating = true;
+
+            const startPos = currentFrogPos;
+            const endPos = currentFrogPos + 1;
+
+            // 1. Play Sound (Simulated)
+            speak("Jump!");
+
+            // 2. Animate Frog CSS
+            // We physically move the frog div, but we want a bounce effect
+            // We use a keyframe animation on the frog or use transition
+            placeFrog(endPos);
+            freddy.classList.add('jump-effect'); // Could add a bounce class here if we weren't using transition
+
+            // Visual bounce using transform manually for more control during the transition time?
+            // The CSS 'transition' on .frog handles the X movement. 
+            // We need a Y movement simultaneously.
+            freddy.style.transform = `translate(-50%, -50px)`; // Jump up
+            setTimeout(() => {
+                freddy.style.transform = `translate(-50%, 0)`; // Land
+            }, 250);
+
+            // 3. Draw Arc
+            drawArc(startPos, endPos, true);
+
+            // 4. Update Logic
+            currentFrogPos++;
+            jumps++;
+            jumpCounter.textContent = jumps;
+
+            // 5. Instruction Update
+            updateInstruction();
+
+            // 6. Reset Flag
+            setTimeout(() => {
+                isAnimating = false;
+                checkWin();
+            }, 500);
+        }
+
+        function drawArc(from, to, animate) {
+            const x1 = getXForNumber(from);
+            const x2 = getXForNumber(to);
+            const midX = (x1 + x2) / 2;
+            const y = 130; // base line y
+            const arcHeight = 50;
+
+            const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+            // Path command: Move to start, Quadratic curve (Control Point, End Point)
+            const d = `M ${x1} ${y} Q ${midX} ${y - arcHeight * 2} ${x2} ${y}`;
+
+            path.setAttribute("d", d);
+            path.setAttribute("fill", "none");
+            path.setAttribute("stroke", "#10B981"); // Green-500
+            path.setAttribute("stroke-width", "4");
+            path.setAttribute("stroke-linecap", "round");
+            path.setAttribute("stroke-dasharray", "1000"); // For animation
+            path.setAttribute("stroke-dashoffset", animate ? "1000" : "0");
+
+            if (animate) {
+                // Animate the line drawing
+                path.style.transition = "stroke-dashoffset 0.5s ease-out";
+                svg.appendChild(path);
+                // Trigger reflow
+                path.getBoundingClientRect();
+                path.style.strokeDashoffset = "0";
+            } else {
+                svg.appendChild(path);
+            }
+        }
+
+        function clearArcs() {
+            const paths = svg.querySelectorAll('path');
+            paths.forEach(p => p.remove());
+        }
+
+        function updateInstruction() {
+            const msgs = [
+                "Good start! Keep going!",
+                "One jump down! How many more?",
+                "You're doing great!",
+                "Almost there!",
+                "Last one!"
+            ];
+            if (currentFrogPos < pencilEnd) {
+                instructionText.textContent = msgs[Math.min(jumps, msgs.length - 1)];
+                speechBubble.textContent = (jumps + 1) + "!";
+                speechBubble.classList.remove('hidden');
+                setTimeout(() => speechBubble.classList.add('hidden'), 1000);
+            }
+        }
+
+        function checkWin() {
+            if (currentFrogPos >= pencilEnd) {
+                jumpBtn.classList.add('hidden');
+                resetBtn.classList.remove('hidden');
+                instructionText.textContent = "We made it to the tip!";
+
+                // Show celebration confetti
+                celebrate();
+
+                // Show Modal after slight delay
+                setTimeout(() => {
+                    ahaModal.classList.remove('hidden');
+                    // Animate modal entry
+                    requestAnimationFrame(() => {
+                        modalContent.classList.remove('scale-0');
+                        modalContent.classList.add('scale-100');
+                    });
+                }, 1000);
+            }
+        }
+
+        function resetGame() {
+            currentFrogPos = pencilStart;
+            jumps = 0;
+            jumpCounter.textContent = "0";
+            jumpBtn.classList.remove('hidden');
+            resetBtn.classList.add('hidden');
+            instructionText.textContent = "Hi! I'm Freddy. I can't read numbers, I only know how to HOP!";
+
+            // Remove arcs
+            clearArcs();
+            // Reset Frog Position
+            placeFrog(pencilStart);
+        }
+
+        function closeModal() {
+            modalContent.classList.remove('scale-100');
+            modalContent.classList.add('scale-0');
+            setTimeout(() => {
+                ahaModal.classList.add('hidden');
+            }, 300);
+        }
+
+        function speak(text) {
+            // Simple visual fallback if no TTS or just purely visual feedback
+            // Could use SpeechSynthesis API here if desired, but visual is often safer across browsers
+        }
+
+        function celebrate() {
+            const colors = ['#EF4444', '#3B82F6', '#10B981', '#F59E0B', '#8B5CF6'];
+            for (let i = 0; i < 50; i++) {
+                const confetti = document.createElement('div');
+                confetti.classList.add('confetti');
+                confetti.style.left = Math.random() * 100 + 'vw';
+                confetti.style.top = '-10px';
+                confetti.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                confetti.style.animationDuration = (Math.random() * 3 + 2) + 's';
+                document.body.appendChild(confetti);
+
+                // Cleanup
+                setTimeout(() => confetti.remove(), 5000);
+            }
+        }
+
+        // Initialize on Load
+        window.onload = init;
+
+    </script>
+</body>
+
+</html>

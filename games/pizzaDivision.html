@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pizza Party Division</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* Confetti */
+    .confetti-container { position: fixed; inset: 0; pointer-events: none; z-index: 50; overflow: hidden; }
+    .confetti-dot { position: absolute; width: 10px; height: 10px; border-radius: 50%; animation: confetti-fall linear forwards; }
+    @keyframes confetti-fall { to { transform: translateY(100vh) rotate(720deg); opacity: 0; } }
+
+    /* Shake feedback */
+    @keyframes grid-shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+    .shake { animation: grid-shake 0.2s ease-in-out 0s 2; }
+  </style>
+</head>
+<body class="min-h-screen bg-orange-50 font-sans p-4 md:p-8 flex flex-col items-center select-none">
+
+  <!-- Header -->
+  <div class="w-full max-w-2xl flex justify-between items-center mb-6 bg-white p-4 rounded-2xl shadow-sm border-2 border-orange-100">
+    <div class="flex items-center gap-2">
+      <div class="bg-orange-500 p-2 rounded-lg text-white">🍽️</div>
+      <div>
+        <h1 class="font-bold text-orange-900 text-lg">Level 1: Pizza Party</h1>
+        <p class="text-xs text-orange-600">The Core of Equal Sharing</p>
+      </div>
+    </div>
+    <div class="flex flex-col items-end">
+      <div class="flex items-center gap-1 text-orange-600 font-bold text-xl">
+        <span class="text-yellow-500">🏆</span>
+        <span id="score">0</span>
+      </div>
+      <span class="text-[10px] uppercase tracking-wider text-orange-400 font-bold">Points</span>
+    </div>
+  </div>
+
+  <!-- Main Game Area -->
+  <div class="w-full max-w-4xl bg-white rounded-3xl shadow-xl border-b-8 border-orange-200 p-6 md:p-10 text-center">
+
+    <!-- Challenge Text -->
+    <div class="mb-8">
+      <h2 class="text-2xl md:text-3xl font-black text-slate-800 mb-2">
+        Share <span id="dividend" class="text-orange-500">12</span> slices with <span id="divisor" class="text-blue-500">3</span> friends!
+      </h2>
+      <div class="flex justify-center gap-4 text-sm font-medium text-slate-500 italic">
+        <span id="equation">12 ÷ 3 = ?</span>
+      </div>
+    </div>
+
+    <!-- Counter Pile -->
+    <div class="mb-10 p-6 bg-orange-50 rounded-2xl border-2 border-dashed border-orange-200 relative">
+      <p class="absolute -top-3 left-1/2 -translate-x-1/2 bg-white px-4 py-1 rounded-full text-xs font-bold text-orange-400 border border-orange-100 uppercase tracking-widest">
+        Slices to share
+      </p>
+      <div id="pile" class="flex flex-wrap justify-center gap-2 min-h-[60px]"></div>
+    </div>
+
+    <!-- Plates Area -->
+    <div id="plates-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6 mb-10">
+      <!-- Plates injected by JS -->
+    </div>
+
+    <!-- Feedback Area -->
+    <div id="feedback" class="mb-6 h-8 text-lg font-bold text-slate-600"></div>
+
+    <!-- Action Buttons -->
+    <div class="flex flex-col sm:flex-row justify-center items-center gap-4">
+      <button id="btn-serve" class="px-10 py-4 bg-orange-500 hover:bg-orange-600 text-white rounded-2xl font-black text-xl shadow-lg transform active:scale-95 transition-all flex items-center gap-2">
+        ✅ SERVE PIZZA!
+      </button>
+      <button id="btn-next" class="hidden px-10 py-4 bg-green-500 hover:bg-green-600 text-white rounded-2xl font-black text-xl shadow-lg transform active:scale-95 transition-all flex items-center gap-2">
+        🔄 NEXT ROUND
+      </button>
+    </div>
+  </div>
+
+  <!-- Progress Footer -->
+  <div class="mt-12 text-center text-slate-400 flex flex-col items-center gap-4">
+    <div id="stars" class="flex gap-2"></div>
+    <p class="text-sm font-medium">Keep going! You're mastering sharing!</p>
+  </div>
+
+  <div id="confetti" class="hidden confetti-container"></div>
+
+  <script>
+    // State
+    let gameState = 'playing'; // 'playing' | 'success'
+    let score = 0;
+    let dividend = 12;
+    let divisor = 3;
+    let plateCounts = [0,0,0];
+    let shakeTimeout = null;
+
+    // DOM refs
+    const elScore = document.getElementById('score');
+    const elDividend = document.getElementById('dividend');
+    const elDivisor = document.getElementById('divisor');
+    const elEquation = document.getElementById('equation');
+    const elPile = document.getElementById('pile');
+    const elPlatesGrid = document.getElementById('plates-grid');
+    const elFeedback = document.getElementById('feedback');
+    const btnServe = document.getElementById('btn-serve');
+    const btnNext = document.getElementById('btn-next');
+    const elConfetti = document.getElementById('confetti');
+    const elStars = document.getElementById('stars');
+
+    function init() {
+      renderStars();
+      generateProblem();
+      attachEvents();
+    }
+
+    function renderStars() {
+      elStars.innerHTML = '';
+      for (let i=0;i<5;i++) {
+        const star = document.createElement('span');
+        star.textContent = i < (score % 5) ? '⭐' : '☆';
+        star.className = i < (score % 5) ? 'text-yellow-400' : 'text-slate-300';
+        elStars.appendChild(star);
+      }
+    }
+
+    function generateProblem() {
+      const quotients = [2,3,4,5,6];
+      const divisors = [2,3,4,5];
+      divisor = divisors[Math.floor(Math.random()*divisors.length)];
+      const q = quotients[Math.floor(Math.random()*quotients.length)];
+      dividend = divisor * q;
+      plateCounts = new Array(divisor).fill(0);
+      gameState = 'playing';
+      elFeedback.textContent = '';
+      btnServe.classList.remove('hidden');
+      btnNext.classList.add('hidden');
+      elConfetti.classList.add('hidden');
+      renderProblem();
+    }
+
+    function renderProblem() {
+      // Header
+      elDividend.textContent = dividend;
+      elDivisor.textContent = divisor;
+      elEquation.textContent = `${dividend} ÷ ${divisor} = ?`;
+
+      // Grid columns depending on divisor
+      elPlatesGrid.classList.remove('md:grid-cols-2','md:grid-cols-3','md:grid-cols-4');
+      elPlatesGrid.classList.add(`md:grid-cols-${divisor > 3 ? 4 : 3}`);
+
+      // Remaining pile
+      renderPile();
+      // Plates
+      renderPlates();
+    }
+
+    function remainingSlices() {
+      return dividend - plateCounts.reduce((a,b)=>a+b,0);
+    }
+
+    function renderPile() {
+      elPile.innerHTML = '';
+      const rem = remainingSlices();
+      if (rem === 0) {
+        const span = document.createElement('span');
+        span.className = 'text-slate-400 font-medium py-4';
+        span.textContent = 'All slices shared! Ready to check?';
+        elPile.appendChild(span);
+        return;
+      }
+      for (let i=0;i<rem;i++) {
+        const d = document.createElement('div');
+        d.className = 'transition-all duration-300 transform hover:scale-110 text-3xl';
+        d.textContent = '🍕';
+        elPile.appendChild(d);
+      }
+    }
+
+    function renderPlates() {
+      elPlatesGrid.innerHTML = '';
+      plateCounts.forEach((count,idx)=>{
+        const card = document.createElement('div');
+        card.className = `relative group flex flex-col items-center p-4 rounded-3xl transition-all duration-300 bg-slate-50 hover:bg-slate-100`;
+
+        const label = document.createElement('span');
+        label.className = 'mb-2 text-xs font-bold text-slate-400 uppercase';
+        label.textContent = `Friend ${idx+1}`;
+        card.appendChild(label);
+
+        const plate = document.createElement('div');
+        plate.className = 'w-32 h-32 md:w-40 md:h-40 rounded-full border-4 flex flex-wrap items-center justify-center p-4 cursor-pointer transition-all active:scale-95 shadow-inner bg-white relative border-blue-200 hover:border-blue-400';
+        plate.addEventListener('click',()=>addSlice(idx));
+        card.appendChild(plate);
+
+        for (let i=0;i<count;i++) {
+          const pizza = document.createElement('span');
+          pizza.className = 'text-2xl -m-2 drop-shadow-sm';
+          pizza.textContent = '🍕';
+          plate.appendChild(pizza);
+        }
+
+        if (count>0) {
+          const badge = document.createElement('div');
+          badge.className = 'absolute -top-2 -right-2 w-8 h-8 bg-blue-500 text-white rounded-full flex items-center justify-center font-bold text-sm shadow-md';
+          badge.textContent = count;
+          plate.appendChild(badge);
+        }
+
+        const controls = document.createElement('div');
+        controls.className = 'flex gap-2 mt-4 opacity-100 sm:opacity-0 group-hover:opacity-100 transition-opacity';
+
+        const btnMinus = document.createElement('button');
+        btnMinus.className = 'w-8 h-8 rounded-full bg-red-100 text-red-500 flex items-center justify-center hover:bg-red-200 active:scale-90';
+        btnMinus.textContent = '-';
+        btnMinus.addEventListener('click',(e)=>{ e.stopPropagation(); removeSlice(idx); });
+
+        const btnPlus = document.createElement('button');
+        btnPlus.className = 'w-8 h-8 rounded-full bg-blue-100 text-blue-500 flex items-center justify-center hover:bg-blue-200 active:scale-90';
+        btnPlus.textContent = '+';
+        btnPlus.addEventListener('click',(e)=>{ e.stopPropagation(); addSlice(idx); });
+
+        controls.appendChild(btnMinus);
+        controls.appendChild(btnPlus);
+        card.appendChild(controls);
+
+        elPlatesGrid.appendChild(card);
+      });
+    }
+
+    function addSlice(index) {
+      if (gameState === 'success') return;
+      const total = plateCounts.reduce((a,b)=>a+b,0);
+      if (total < dividend) {
+        plateCounts[index] += 1;
+        elFeedback.textContent = '';
+        renderPile();
+        renderPlates();
+      } else {
+        elFeedback.textContent = 'All slices are already on plates!';
+      }
+    }
+
+    function removeSlice(index) {
+      if (gameState === 'success') return;
+      if (plateCounts[index] > 0) {
+        plateCounts[index] -= 1;
+        elFeedback.textContent = '';
+        renderPile();
+        renderPlates();
+      }
+    }
+
+    function checkAnswer() {
+      const totalServed = plateCounts.reduce((a,b)=>a+b,0);
+      const target = dividend / divisor;
+      const allEqual = plateCounts.every(c => c === target);
+
+      if (totalServed < dividend) {
+        elFeedback.textContent = 'Wait! You still have slices left to share!';
+        triggerShake();
+      } else if (allEqual) {
+        gameState = 'success';
+        score += 1;
+        elScore.textContent = score;
+        renderStars();
+        elFeedback.classList.remove('text-slate-600');
+        elFeedback.classList.add('text-green-600');
+        elFeedback.textContent = `Perfect! Each friend got ${target} slices.`;
+        celebrate();
+        btnServe.classList.add('hidden');
+        btnNext.classList.remove('hidden');
+      } else {
+        elFeedback.textContent = "Hmm, that's not quite equal sharing. Try moving slices around!";
+        triggerShake();
+      }
+    }
+
+    function triggerShake() {
+      elPlatesGrid.classList.add('shake');
+      clearTimeout(shakeTimeout);
+      shakeTimeout = setTimeout(()=>elPlatesGrid.classList.remove('shake'), 500);
+    }
+
+    function celebrate() {
+      elConfetti.classList.remove('hidden');
+      elConfetti.innerHTML = '';
+      const colors = ['#f87171','#fbbf24','#34d399','#60a5fa','#a78bfa'];
+      for (let i=0;i<50;i++) {
+        const dot = document.createElement('div');
+        dot.className = 'confetti-dot';
+        dot.style.left = (Math.random()*100)+'%';
+        dot.style.top = '-10%';
+        dot.style.backgroundColor = colors[Math.floor(Math.random()*colors.length)];
+        dot.style.animationDuration = (2 + Math.random()*3)+'s';
+        dot.style.animationDelay = (Math.random()*2)+'s';
+        elConfetti.appendChild(dot);
+      }
+    }
+
+    function attachEvents() {
+      btnServe.addEventListener('click', checkAnswer);
+      btnNext.addEventListener('click', generateProblem);
+    }
+
+    init();
+  </script>
+</body>
+</html>import React, { useState, useEffect, useCallback } from 'react';

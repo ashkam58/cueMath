@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bus Packer Arcade</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Nunito:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Nunito', sans-serif;
+            background-color: #3B82F6; /* Blue-500 */
+            overflow: hidden;
+            touch-action: manipulation;
+        }
+
+        .pixel-font {
+            font-family: 'Press Start 2P', cursive;
+        }
+
+        /* Bus Styling */
+        .bus-frame {
+            transition: transform 0.6s cubic-bezier(0.5, 0, 0.5, 1);
+        }
+
+        .seat {
+            background-color: #92400E; /* Brown-800 */
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.1s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: inset 0 -2px 0 rgba(0,0,0,0.3);
+            position: relative;
+        }
+        
+        .seat:active {
+            transform: scale(0.95);
+        }
+
+        .seat.occupied {
+            background-color: #10B981; /* Green-500 */
+            cursor: default;
+        }
+
+        .seat:hover:not(.occupied) {
+            background-color: #B45309; /* Lighter brown */
+        }
+
+        /* Student Animation */
+        .student-avatar {
+            font-size: 1.5rem;
+            animation: bounceIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            pointer-events: none;
+        }
+
+        @keyframes bounceIn {
+            0% { transform: scale(0); }
+            50% { transform: scale(1.2); }
+            100% { transform: scale(1); }
+        }
+
+        /* Queue Visualization */
+        .queue-container {
+            background-image: radial-gradient(#60A5FA 15%, transparent 16%), radial-gradient(#60A5FA 15%, transparent 16%);
+            background-size: 10px 10px;
+            background-position: 0 0, 5px 5px;
+        }
+
+        /* Confetti */
+        .confetti {
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            animation: fall linear forwards;
+        }
+        @keyframes fall {
+            to { transform: translateY(100vh) rotate(720deg); }
+        }
+
+        /* Message Toast */
+        .toast {
+            animation: slideDown 0.5s ease-out;
+        }
+        @keyframes slideDown {
+            from { transform: translate(-50%, -100%); }
+            to { transform: translate(-50%, 0); }
+        }
+    </style>
+</head>
+<body class="h-screen w-full flex flex-col items-center justify-center relative">
+
+    <!-- Background Road -->
+    <div class="absolute inset-0 z-0 flex flex-col justify-center pointer-events-none">
+        <div class="w-full h-64 bg-gray-700 border-y-8 border-gray-800 relative">
+            <div class="absolute top-1/2 w-full h-4 border-t-4 border-dashed border-yellow-400 transform -translate-y-1/2"></div>
+        </div>
+    </div>
+
+    <!-- HUD -->
+    <div class="absolute top-0 w-full p-4 flex justify-between items-start z-20 pointer-events-none">
+        <div class="bg-white border-4 border-black p-3 rounded shadow-[4px_4px_0px_rgba(0,0,0,1)]">
+            <p class="text-xs font-bold text-gray-500 uppercase">Waiting</p>
+            <p id="queue-count" class="text-3xl font-black text-red-600 pixel-font">330</p>
+        </div>
+        
+        <div id="game-message" class="bg-yellow-300 border-4 border-black px-6 py-2 rounded shadow-[4px_4px_0px_rgba(0,0,0,1)] toast hidden pointer-events-auto">
+            <p class="font-bold text-black text-center" id="msg-text">Click seats to load!</p>
+        </div>
+
+        <div class="bg-white border-4 border-black p-3 rounded shadow-[4px_4px_0px_rgba(0,0,0,1)] text-right">
+            <p class="text-xs font-bold text-gray-500 uppercase">Buses Sent</p>
+            <p id="bus-count" class="text-3xl font-black text-blue-600 pixel-font">0</p>
+        </div>
+    </div>
+
+    <!-- Game Area -->
+    <main class="relative z-10 w-full max-w-4xl flex items-center justify-center gap-8 px-4 h-full">
+        
+        <!-- The Queue (Left Side) -->
+        <div class="hidden md:flex flex-col items-center justify-end h-48 w-32 bg-white/20 backdrop-blur rounded-xl border-4 border-white/40 p-2 relative">
+            <div class="absolute -top-10 bg-red-500 text-white font-bold px-3 py-1 rounded shadow transform -rotate-6">BUS STOP</div>
+            <div id="queue-visuals" class="w-full h-full flex flex-wrap content-end justify-center gap-1 opacity-80">
+                <!-- Visual dots injected via JS -->
+            </div>
+        </div>
+
+        <!-- The Bus (Center) -->
+        <div id="bus" class="bus-frame relative w-[340px] h-[500px] bg-yellow-400 rounded-[40px] border-[6px] border-black shadow-2xl flex flex-col items-center pt-8 select-none">
+            
+            <!-- Bus Roof Details -->
+            <div class="absolute -top-2 w-24 h-4 bg-black/20 rounded-full"></div>
+            <div class="text-black/50 font-black text-xl tracking-widest mb-4">SCHOOL BUS</div>
+
+            <!-- Driver Area -->
+            <div class="w-[85%] h-16 bg-blue-300 border-4 border-black rounded-t-xl mb-4 relative overflow-hidden flex items-end justify-start px-4">
+                <span class="text-4xl transform translate-y-2">👮‍♂️</span>
+                <div class="absolute right-4 top-2 bg-black text-red-500 font-mono px-2 rounded text-xs border border-gray-500">
+                    <span id="seat-counter">0</span>/25
+                </div>
+            </div>
+
+            <!-- Seat Grid -->
+            <div class="w-[85%] bg-gray-200 border-4 border-black rounded-b-xl p-3 grid grid-cols-5 gap-2 relative">
+                <!-- Aisle Marker -->
+                <div class="absolute left-1/2 top-0 bottom-0 w-4 bg-gray-300 transform -translate-x-1/2 pointer-events-none"></div>
+                
+                <!-- Seats generated by JS -->
+                <div id="seats-container" class="contents"></div>
+            </div>
+
+            <!-- Controls (Bottom of Bus) -->
+            <div class="mt-auto mb-6 w-full px-8 flex justify-between items-center">
+                <button id="btn-fill-all" onclick="fillAll()" class="hidden bg-purple-500 hover:bg-purple-600 text-white font-bold py-2 px-3 rounded border-b-4 border-purple-800 active:border-b-0 active:translate-y-1 text-xs">
+                    ⚡ AUTO FILL
+                </button>
+                
+                <button id="btn-depart" onclick="departBus()" class="w-full bg-gray-400 text-gray-700 font-black py-3 px-4 rounded-xl border-b-8 border-gray-600 cursor-not-allowed transition-all pixel-font" disabled>
+                    DEPART
+                </button>
+            </div>
+            
+            <!-- Tires -->
+            <div class="absolute -left-4 bottom-20 w-8 h-16 bg-gray-800 rounded-l border-l-4 border-black"></div>
+            <div class="absolute -right-4 bottom-20 w-8 h-16 bg-gray-800 rounded-r border-r-4 border-black"></div>
+            <div class="absolute -left-4 top-32 w-8 h-16 bg-gray-800 rounded-l border-l-4 border-black"></div>
+            <div class="absolute -right-4 top-32 w-8 h-16 bg-gray-800 rounded-r border-r-4 border-black"></div>
+
+        </div>
+
+    </main>
+
+    <!-- Overlay: Win/Info -->
+    <div id="modal-overlay" class="fixed inset-0 bg-black/80 z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white border-8 border-yellow-400 p-8 rounded-3xl max-w-md text-center shadow-[0_0_50px_rgba(250,204,21,0.5)] transform scale-0 transition-transform duration-300" id="modal-content">
+            <h2 id="modal-title" class="text-3xl font-black text-gray-800 mb-4 pixel-font uppercase leading-relaxed">Mission Complete!</h2>
+            <p id="modal-msg" class="text-xl text-gray-600 mb-8 font-bold">All 330 students transported.</p>
+            
+            <div class="grid grid-cols-2 gap-4 mb-8 text-left bg-gray-100 p-4 rounded-xl border-2 border-gray-300">
+                <div>
+                    <span class="text-xs text-gray-500 font-bold uppercase block">Full Buses</span>
+                    <span class="text-2xl font-bold text-blue-600">13</span>
+                </div>
+                <div>
+                    <span class="text-xs text-gray-500 font-bold uppercase block">Last Bus</span>
+                    <span class="text-2xl font-bold text-green-600">5 Kids</span>
+                </div>
+            </div>
+
+            <button onclick="location.reload()" class="bg-green-500 hover:bg-green-600 text-white font-bold py-4 px-8 rounded-full shadow-lg text-xl border-b-8 border-green-700 active:border-b-0 active:translate-y-2 pixel-font">
+                PLAY AGAIN
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // Game State
+        const TOTAL_STUDENTS = 330;
+        const BUS_CAPACITY = 25;
+        let waiting = TOTAL_STUDENTS;
+        let onBus = 0;
+        let busesSent = 0;
+        let powerUpUnlocked = false;
+
+        // DOM Elements
+        const seatsContainer = document.getElementById('seats-container');
+        const queueCountEl = document.getElementById('queue-count');
+        const busCountEl = document.getElementById('bus-count');
+        const seatCounterEl = document.getElementById('seat-counter');
+        const btnDepart = document.getElementById('btn-depart');
+        const btnFillAll = document.getElementById('btn-fill-all');
+        const busEl = document.getElementById('bus');
+        const msgBox = document.getElementById('game-message');
+        const msgText = document.getElementById('msg-text');
+        const modalOverlay = document.getElementById('modal-overlay');
+        const modalContent = document.getElementById('modal-content');
+
+        // Init
+        createSeats();
+        updateUI();
+        showMsg("Tap seats to load students!");
+
+        function createSeats() {
+            seatsContainer.innerHTML = '';
+            for (let i = 0; i < BUS_CAPACITY; i++) {
+                const seat = document.createElement('div');
+                seat.className = 'seat h-12 w-full';
+                seat.dataset.index = i;
+                seat.onclick = () => fillSeat(i);
+                
+                // Add seat number visual (subtle)
+                seat.innerHTML = `<span class="text-[10px] text-black/20 font-bold select-none">${i+1}</span>`;
+                
+                seatsContainer.appendChild(seat);
+            }
+        }
+
+        function fillSeat(index) {
+            const seat = seatsContainer.children[index];
+            
+            // Validation
+            if (seat.classList.contains('occupied')) return;
+            if (waiting <= 0) return;
+
+            // Logic
+            waiting--;
+            onBus++;
+            
+            // Visuals
+            seat.classList.add('occupied');
+            seat.innerHTML = '<span class="student-avatar">🧒</span>';
+            
+            // Random pop sound effect logic here if audio allowed
+
+            checkBusState();
+            updateUI();
+        }
+
+        function fillAll() {
+            // Fill empty seats until bus full OR queue empty
+            const seats = Array.from(seatsContainer.children);
+            let delay = 0;
+
+            seats.forEach(seat => {
+                if (!seat.classList.contains('occupied') && waiting > 0) {
+                    setTimeout(() => {
+                        fillSeat(parseInt(seat.dataset.index));
+                    }, delay);
+                    delay += 20; // Rapid fire stagger
+                }
+            });
+        }
+
+        function checkBusState() {
+            // Can we depart?
+            // Condition 1: Bus is full (onBus === 25)
+            // Condition 2: Queue is empty (waiting === 0) - This handles the remainder bus
+            const isFull = onBus === BUS_CAPACITY;
+            const isRemainder = waiting === 0 && onBus > 0;
+
+            if (isFull || isRemainder) {
+                enableDepart(true);
+                if (isFull) showMsg("Bus Full! Ready to go!");
+                if (isRemainder) showMsg("All students boarded!");
+            } else {
+                enableDepart(false);
+            }
+        }
+
+        function enableDepart(enable) {
+            if (enable) {
+                btnDepart.disabled = false;
+                btnDepart.classList.remove('bg-gray-400', 'text-gray-700', 'border-gray-600', 'cursor-not-allowed');
+                btnDepart.classList.add('bg-green-500', 'text-white', 'border-green-700', 'hover:bg-green-600', 'active:border-b-0', 'active:translate-y-2');
+            } else {
+                btnDepart.disabled = true;
+                btnDepart.classList.add('bg-gray-400', 'text-gray-700', 'border-gray-600', 'cursor-not-allowed');
+                btnDepart.classList.remove('bg-green-500', 'text-white', 'border-green-700', 'hover:bg-green-600', 'active:border-b-0', 'active:translate-y-2');
+            }
+        }
+
+        function departBus() {
+            // Disable interactions
+            btnDepart.disabled = true;
+            
+            // Animation: Drive Away
+            busEl.style.transform = "translateY(-150%) rotate(5deg)"; // Drive up (top down view illusion)
+            
+            setTimeout(() => {
+                // Update Logic
+                busesSent++;
+                onBus = 0;
+                
+                // Reset Bus Visuals
+                busEl.style.transition = 'none';
+                busEl.style.transform = "translateY(150%) rotate(-5deg)"; // Reset to bottom
+                
+                Array.from(seatsContainer.children).forEach(s => {
+                    s.classList.remove('occupied');
+                    s.innerHTML = `<span class="text-[10px] text-black/20 font-bold select-none">${parseInt(s.dataset.index)+1}</span>`;
+                });
+
+                updateUI();
+                enableDepart(false);
+
+                // Check Win
+                if (waiting === 0) {
+                    setTimeout(showWin, 500);
+                    return;
+                }
+
+                // Bring Bus Back
+                setTimeout(() => {
+                    busEl.style.transition = 'transform 0.6s cubic-bezier(0.5, 0, 0.5, 1)';
+                    busEl.style.transform = "translateY(0) rotate(0)";
+                    
+                    // Unlock Powerup after 1st bus
+                    if (busesSent >= 1 && !powerUpUnlocked) {
+                        unlockPowerUp();
+                    }
+                }, 100);
+
+            }, 600);
+        }
+
+        function unlockPowerUp() {
+            powerUpUnlocked = true;
+            btnFillAll.classList.remove('hidden');
+            showMsg("💡 Power-up Unlocked: AUTO FILL!");
+            btnFillAll.classList.add('animate-bounce');
+            setTimeout(() => btnFillAll.classList.remove('animate-bounce'), 2000);
+        }
+
+        function updateUI() {
+            queueCountEl.innerText = waiting;
+            busCountEl.innerText = busesSent;
+            seatCounterEl.innerText = onBus;
+        }
+
+        function showMsg(text) {
+            msgText.innerText = text;
+            msgBox.classList.remove('hidden');
+            setTimeout(() => {
+                msgBox.classList.add('hidden');
+            }, 2000);
+        }
+
+        function showWin() {
+            modalOverlay.classList.remove('hidden');
+            setTimeout(() => {
+                modalContent.classList.remove('scale-0');
+                modalContent.classList.add('scale-100');
+                celebrate();
+            }, 100);
+        }
+
+        function celebrate() {
+            const colors = ['#EF4444', '#3B82F6', '#10B981', '#F59E0B', '#8B5CF6'];
+            for (let i = 0; i < 50; i++) {
+                const confetti = document.createElement('div');
+                confetti.classList.add('confetti');
+                confetti.style.left = Math.random() * 100 + 'vw';
+                confetti.style.top = '-10px';
+                confetti.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                confetti.style.animationDuration = (Math.random() * 3 + 2) + 's';
+                document.body.appendChild(confetti);
+            }
+        }
+
+    </script>
+</body>
+</html>
