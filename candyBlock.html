@@ -410,6 +410,7 @@
         }
 
         function handleDrop(index) {
+            if (!activeCandy) return; // dropped on the line between two gaps: the first one has it
             // 1. Is it a valid slot? (Under pencil: 6, 7, 8, 9, 10)
             if (index < state.pencilStart || index >= state.pencilEnd) {
                 showTooltip("Not under the pencil!", activeCandy.offsetLeft, activeCandy.offsetTop);

@@ -335,6 +335,7 @@
         }
 
         function handleDrop(index) {
+            if (!activeCandy) return; // dropped on the line between two gaps: the first one has it
             if (index < state.pencilStart || index >= state.pencilEnd) {
                 showTooltip("Not under the pencil!", activeCandy.offsetLeft, activeCandy.offsetTop);
                 animateReturn();
